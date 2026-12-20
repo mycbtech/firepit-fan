@@ -213,33 +213,60 @@ async function send(v){
   busy=false;
 }
 
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// One connection attempt to an already-chosen device
+async function attach(){
+  const srv=await dev.gatt.connect();
+  await wait(300);                                   // let Android finish service discovery
+  const s=await srv.getPrimaryService(SVC);
+  const all=await s.getCharacteristics();            // list once; never ask for one that is missing
+  const find=u=>all.find(c=>c.uuid===u);
+  chr=find(CHR);
+  if(!chr)throw new Error('Fan speed control not found');
+  const cur=await chr.readValue();show(cur.getUint8(0));
+  try{await chr.startNotifications();chr.addEventListener('characteristicvaluechanged',e=>show(e.target.value.getUint8(0)))}catch(e){}
+  const b=find(BAT);
+  if(b){
+    try{
+      const bv=await b.readValue();onBattery(bv.getUint16(0,true));
+      await b.startNotifications();b.addEventListener('characteristicvaluechanged',e=>onBattery(e.target.value.getUint16(0,true)));
+    }catch(e){$('bleft').textContent='Battery reading unavailable'}
+  }else $('bleft').textContent='This fan firmware has no battery reading yet';
+}
 async function connect(){
   if(!navigator.bluetooth){say('This browser has no Web Bluetooth. Open this page in Chrome on Android.',true);return}
   try{
-    say('Looking for the fan…');
-    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
-    dev.addEventListener('gattserverdisconnected',()=>{chr=null;setConn(false);say('Disconnected. The fan keeps its last speed.')});
-    say('Connecting…');
-    const srv=await dev.gatt.connect();
-    const s=await srv.getPrimaryService(SVC);
-    chr=await s.getCharacteristic(CHR);
-    const cur=await chr.readValue();show(cur.getUint8(0));
-    try{await chr.startNotifications();chr.addEventListener('characteristicvaluechanged',e=>show(e.target.value.getUint8(0)))}catch(e){}
-    try{
-      const b=await s.getCharacteristic(BAT);
-      const bv=await b.readValue();onBattery(bv.getUint16(0,true));
-      await b.startNotifications();b.addEventListener('characteristicvaluechanged',e=>onBattery(e.target.value.getUint16(0,true)));
-    }catch(e){$('bleft').textContent='This fan firmware has no battery reading yet'}
-    setConn(true);say('Connected to '+(dev.name||'fan')+'.');
+    if(!dev){
+      say('Looking for the fan\u2026');
+      dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
+      dev.addEventListener('gattserverdisconnected',()=>{chr=null;setConn(false);say('Disconnected. The fan keeps its last speed.')});
+    }
   }catch(e){
     if(e.name==='NotFoundError')say('No fan picked. Make sure it is powered on and nearby.',true);
     else if(e.name==='SecurityError')say('Bluetooth is blocked here. Open this page directly in Chrome, not inside another app.',true);
-    else say('Connection failed: '+e.message,true);
-    setConn(false);
+    else say('Could not start Bluetooth: '+e.message,true);
+    return;
   }
+  btn.disabled=true;
+  let last;
+  for(let i=1;i<=4;i++){
+    try{
+      say(i===1?'Connecting\u2026':`Retrying (${i} of 4)\u2026`);
+      await attach();
+      setConn(true);btn.disabled=false;say('Connected to '+(dev.name||'fan')+'.');
+      return;
+    }catch(e){
+      last=e;chr=null;
+      try{dev.gatt.disconnect()}catch(_){}
+      await wait(800*i);
+    }
+  }
+  btn.disabled=false;setConn(false);
+  say('Could not connect: '+(last&&last.message||'unknown error')+'. Turn the fan off and on, then try again.',true);
 }
 
-btn.addEventListener('click',()=>{if(chr&&dev?.gatt.connected)dev.gatt.disconnect();else connect()});
+btn.addEventListener('click',()=>{if(chr&&dev?.gatt.connected){dev.gatt.disconnect()}else connect()});
+btn.addEventListener('dblclick',e=>e.preventDefault());
 speed.addEventListener('input',()=>{show(+speed.value);send(+speed.value)});
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;show(v);send(v)});
 
