@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FirePit fan remote</title>
+<meta name="claude:search" content="A phone remote for a DIY fire pit fan. Connect over Bluetooth from Chrome on Android, then set the fan speed with a large slider or Off, Low, Medium, High and Turbo presets. A spinning fan and big percentage readout on a dark ember-toned screen show the current speed, with a battery gauge and estimated hours of runtime left. Also called a Bluetooth fan controller or Web Bluetooth speed remote.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#140d0a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ee,#140d0a);--panel:light-dark(#ffffff,#21150f);--ink:light-dark(#1c1410,#f6ece4);--mute:light-dark(#6b5d55,#b8a69a);--ember:#ff5a1f;--glow:light-dark(#ffd9c7,#4a1f0e);--line:light-dark(#e3dad3,#3a2a21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,.big{font-family:"Barlow Condensed",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ember);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;max-width:560px;margin:auto;flex-wrap:wrap}
+h1{font-size:34px;line-height:1.05;margin:0}
+#status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+#dot{width:10px;height:10px;border-radius:50%;background:#8a7a70}
+#dot.on{background:#38c172}
+</style>
+<header>
+  <h1>Fire pit fan</h1>
+  <div id="status"><span id="dot"></span><span id="stxt">Not connected</span></div>
+</header>
+
+<style>
+main{max-width:560px;margin:auto;padding:0 20px 32px}
+.stage{background:radial-gradient(circle at 50% 45%,var(--glow),var(--panel) 70%);border:1px solid var(--line);border-radius:24px;padding:28px 20px;display:grid;justify-items:center;gap:8px}
+#fan{width:min(58vw,240px);height:auto;color:var(--ember)}
+#fan g{transform-origin:100px 100px;animation:spin 1s linear infinite;animation-play-state:paused}
+@keyframes spin{to{transform:rotate(360deg)}}
+.big{font-size:72px;line-height:1;font-weight:700}
+.big small{font-size:32px;color:var(--mute)}
+#mode{color:var(--mute);font-size:15px}
+</style>
+<main>
+  <section class="stage" aria-live="polite">
+    <svg id="fan" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="92" fill="none" stroke="currentColor" stroke-width="6" opacity=".35"/>
+      <g fill="currentColor">
+        <path d="M100 100 C 92 60, 108 22, 132 18 C 146 40, 128 78, 100 100Z"/>
+        <path d="M100 100 C 92 60, 108 22, 132 18 C 146 40, 128 78, 100 100Z" transform="rotate(72 100 100)"/>
+        <path d="M100 100 C 92 60, 108 22, 132 18 C 146 40, 128 78, 100 100Z" transform="rotate(144 100 100)"/>
+        <path d="M100 100 C 92 60, 108 22, 132 18 C 146 40, 128 78, 100 100Z" transform="rotate(216 100 100)"/>
+        <path d="M100 100 C 92 60, 108 22, 132 18 C 146 40, 128 78, 100 100Z" transform="rotate(288 100 100)"/>
+        <circle cx="100" cy="100" r="14"/>
+      </g>
+    </svg>
+    <div class="big"><span id="pct">0</span><small>%</small></div>
+    <div id="mode">Off</div>
+  </section>
+
+<style>
+.bat{margin-top:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.bat svg{grid-row:span 2;width:44px;height:24px}
+#bpct{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:30px;font-weight:700;line-height:1}
+#bleft{color:var(--mute);font-size:15px}
+.vrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:14px;grid-column:1/-1;margin-top:8px}
+.vrow select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px}
+</style>
+  <section class="bat" aria-live="polite">
+    <svg viewBox="0 0 44 24" aria-hidden="true"><rect x="1" y="1" width="38" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="40" y="8" width="3" height="8" rx="1" fill="currentColor"/><rect id="bfill" x="4" y="4" width="0" height="16" rx="2" fill="var(--ember)"/></svg>
+    <div id="bpct">Battery --</div>
+    <div id="bleft">Connect to see battery and time left</div>
+    <div class="vrow"><label for="fanv">Fan supply voltage</label>
+      <select id="fanv"><option value="5">5 V (no boost)</option><option value="6">6 V</option><option value="7">7 V</option><option value="8">8 V</option></select></div>
+  </section>
+
+<style>
+.ctl{margin-top:20px;display:grid;gap:18px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ember)}
+.presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.presets button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:15px}
+.presets button.sel{background:var(--ember);border-color:var(--ember);color:#fff}
+#connect{min-height:54px;border-radius:14px;border:0;background:var(--ember);color:#fff;font-weight:600;font-size:17px}
+#connect.off{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button:disabled,input:disabled{opacity:.45;cursor:not-allowed}
+#msg{font-size:14px;color:var(--mute);margin:0}
+#msg.err{color:#d93a2b}
+</style>
+  <section class="ctl">
+    <button id="connect">Connect to fan</button>
+    <label for="speed" style="font-weight:600">Fan speed</label>
+    <input id="speed" type="range" min="0" max="100" step="1" value="0" disabled>
+    <div class="presets" id="presets"></div>
+    <p id="msg">Turn the fan on with its button first, then tap Connect.</p>
+  </section>
+
+<style>
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;color:var(--mute);font-size:15px}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
+details li{margin:6px 0}
+</style>
+  <details>
+    <summary>Tips</summary>
+    <ul>
+      <li>Use Chrome on Android. iPhone browsers don't support Web Bluetooth.</li>
+      <li>Turn on Bluetooth and Location on the phone; Android needs both to find the fan.</li>
+      <li>If the fan's power board went to sleep, wake it with its button, then reconnect.</li>
+      <li>The fan keeps its last speed if the phone disconnects or goes out of range.</li>
+      <li>Battery % reads a little low while the fan runs hard; it settles when you slow it down. Time left gets more accurate the more you use it.</li>
+      <li>Set "Fan supply voltage" to whatever the boost converter is set to (5 V if you have none).</li>
+      <li>In Chrome's menu, choose "Install app" or "Add to Home screen". After the first visit it works with no internet.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+{
+const SVC='7f1e0001-5c2a-4b8e-9d3f-2a6b8c4e1f00';
+const CHR='7f1e0002-5c2a-4b8e-9d3f-2a6b8c4e1f00';
+const BAT='7f1e0003-5c2a-4b8e-9d3f-2a6b8c4e1f00';
+const PRESETS=[['Off',0],['Low',30],['Med',55],['High',80],['Turbo',100]];
+const $=id=>document.getElementById(id);
+const speed=$('speed'),pct=$('pct'),mode=$('mode'),msg=$('msg'),btn=$('connect'),fanG=document.querySelector('#fan g');
+let dev=null,chr=null,busy=false,pending=null;
+
+
+// ---- Battery level and runtime estimate ----
+const WH=38.48*0.9;                    // usable energy of the 1S4P 10,400 mAh pack
+const CURVE=[[4.20,100],[4.15,95],[4.11,90],[4.08,85],[4.02,80],[3.98,75],[3.95,70],[3.91,65],[3.87,60],[3.85,55],[3.84,50],[3.82,45],[3.80,40],[3.79,35],[3.77,30],[3.75,25],[3.73,20],[3.71,15],[3.69,10],[3.61,5],[3.30,0]];
+const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let fanV=store.get('fanV',5), corr=store.get('drainCorr',1), mvHist=[], batPct=null, seg=null;
+$('fanv').value=String(fanV);
+$('fanv').addEventListener('change',()=>{fanV=+$('fanv').value;store.set('fanV',fanV);seg=null;drawBat()});
+
+function voltToPct(v){
+  if(v>=CURVE[0][0])return 100;
+  for(let i=1;i<CURVE.length;i++){const [v1,p1]=CURVE[i-1],[v2,p2]=CURVE[i];if(v>=v2)return p2+(p1-p2)*(v-v2)/(v1-v2)}
+  return 0;
+}
+// Watts drawn from the battery at a slider setting (model, then corrected by learned drain)
+function batWatts(s){
+  const d=s>0?0.25+0.75*s/100:0;
+  const full=2.5*Math.pow(fanV/5,1.6);       // fan watts at 100% for this supply voltage
+  const eff=fanV>5?0.75:0.88;
+  return (full*Math.pow(d,2.7))/eff+0.45;     // + ESP32 and boards
+}
+function fmtH(h){if(!isFinite(h))return'--';if(h>=10)return Math.round(h)+' hr';const H=Math.floor(h),M=Math.round((h-H)*60/5)*5;return H?`${H} hr${M?' '+M+' min':''}`:`${M} min`}
+function drawBat(){
+  if(batPct===null)return;
+  const p=Math.round(batPct);
+  $('bpct').textContent='Battery '+p+'%';
+  $('bfill').setAttribute('width',(32*p/100).toFixed(1));
+  const s=+speed.value;
+  const h=WH*batPct/100/(batWatts(s)*corr);
+  $('bleft').textContent=s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`;
+}
+// Learn real drain: compare battery drop over a steady-speed stretch with the model
+function learn(s){
+  const now=Date.now();
+  if(!seg||Math.abs(seg.s-s)>8){seg={s,t:now,p:batPct};return}
+  const hrs=(now-seg.t)/3.6e6, drop=seg.p-batPct;
+  if(hrs>=0.25&&drop>=2){
+    const modelDrop=batWatts(seg.s)*hrs/WH*100;
+    const k=Math.min(3,Math.max(0.33,drop/modelDrop));
+    corr=0.7*corr+0.3*k;store.set('drainCorr',corr);
+    seg={s,t:now,p:batPct};
+  }
+}
+function onBattery(mv){
+  if(!mv){$('bpct').textContent='Battery --';$('bleft').textContent='Battery sensor not wired yet';return}
+  mvHist.push(mv);if(mvHist.length>12)mvHist.shift();
+  const sorted=[...mvHist].sort((a,b)=>a-b), med=sorted[sorted.length>>1]/1000;
+  batPct=voltToPct(med);
+  if(+speed.value>0)learn(+speed.value);else seg=null;
+  drawBat();
+}
+
+$('presets').innerHTML=PRESETS.map(([n,v])=>`<button type="button" data-v="${v}" disabled>${n}</button>`).join('');
+const presetBtns=[...document.querySelectorAll('#presets button')];
+
+function say(t,err){msg.textContent=t;msg.className=err?'err':''}
+function name(v){if(v==0)return'Off';const p=PRESETS.slice(1).reduce((a,b)=>Math.abs(b[1]-v)<Math.abs(a[1]-v)?b:a);return Math.abs(p[1]-v)<=5?p[0]:'Custom'}
+function show(v){
+  v=Math.max(0,Math.min(100,v|0));
+  speed.value=v;pct.textContent=v;mode.textContent=name(v);
+  presetBtns.forEach(b=>b.classList.toggle('sel',+b.dataset.v===v));
+  if(v>0){fanG.style.animationDuration=(1.6-1.4*v/100).toFixed(2)+'s';fanG.style.animationPlayState='running'}
+  else fanG.style.animationPlayState='paused';
+  drawBat();
+}
+function setConn(on){
+  $('dot').classList.toggle('on',on);
+  $('stxt').textContent=on?'Connected':'Not connected';
+  btn.textContent=on?'Disconnect':'Connect to fan';
+  btn.classList.toggle('off',on);
+  speed.disabled=!on;presetBtns.forEach(b=>b.disabled=!on);
+}
+
+// Send at most one write at a time; keep only the newest value while busy
+async function send(v){
+  pending=v;
+  if(busy||!chr)return;
+  busy=true;
+  while(pending!==null){
+    const x=pending;pending=null;
+    try{await chr.writeValueWithoutResponse(new Uint8Array([x]))}
+    catch(e){try{await chr.writeValue(new Uint8Array([x]))}catch(e2){say('Could not send speed: '+e2.message,true);break}}
+  }
+  busy=false;
+}
+
+async function connect(){
+  if(!navigator.bluetooth){say('This browser has no Web Bluetooth. Open this page in Chrome on Android.',true);return}
+  try{
+    say('Looking for the fan…');
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{chr=null;setConn(false);say('Disconnected. The fan keeps its last speed.')});
+    say('Connecting…');
+    const srv=await dev.gatt.connect();
+    const s=await srv.getPrimaryService(SVC);
+    chr=await s.getCharacteristic(CHR);
+    const cur=await chr.readValue();show(cur.getUint8(0));
+    try{await chr.startNotifications();chr.addEventListener('characteristicvaluechanged',e=>show(e.target.value.getUint8(0)))}catch(e){}
+    try{
+      const b=await s.getCharacteristic(BAT);
+      const bv=await b.readValue();onBattery(bv.getUint16(0,true));
+      await b.startNotifications();b.addEventListener('characteristicvaluechanged',e=>onBattery(e.target.value.getUint16(0,true)));
+    }catch(e){$('bleft').textContent='This fan firmware has no battery reading yet'}
+    setConn(true);say('Connected to '+(dev.name||'fan')+'.');
+  }catch(e){
+    if(e.name==='NotFoundError')say('No fan picked. Make sure it is powered on and nearby.',true);
+    else if(e.name==='SecurityError')say('Bluetooth is blocked here. Open this page directly in Chrome, not inside another app.',true);
+    else say('Connection failed: '+e.message,true);
+    setConn(false);
+  }
+}
+
+btn.addEventListener('click',()=>{if(chr&&dev?.gatt.connected)dev.gatt.disconnect();else connect()});
+speed.addEventListener('input',()=>{show(+speed.value);send(+speed.value)});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;show(v);send(v)});
+
+show(0);setConn(false);
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if(!navigator.bluetooth)say('Open this page in Chrome on Android to connect. This browser has no Web Bluetooth.',true);
+}
+</script>
+</body>
+</html>
