@@ -164,7 +164,11 @@ const CMD='7f1e0005-5c2a-4b8e-9d3f-2a6b8c4e1f00';
 const PRESETS=[['Off',0],['Low',30],['Med',55],['High',80],['Turbo',100]];
 const $=id=>document.getElementById(id);
 const speed=$('speed'),pct=$('pct'),mode=$('mode'),msg=$('msg'),btn=$('connect'),fanG=document.querySelector('#fan g');
-let dev=null,chr=null,busy=false,pending=null,staChr=null,cmdChr=null,poll=null,batTemp=null;
+let dev=null,chr=null,busy=false,pending=null,staChr=null,cmdChr=null,poll=null,batTemp=null,statusSeen=false;
+// One Bluetooth operation at a time (Android fails when two overlap), with one retry
+let gq=Promise.resolve();
+function gatt(fn){const p=gq.then(fn,fn);gq=p.catch(()=>{});return p}
+async function retry(fn){try{return await fn()}catch(e){await new Promise(r=>setTimeout(r,250));return await fn()}}
 
 
 // ---- Battery level and runtime estimate ----
@@ -196,7 +200,7 @@ function drawBat(){
   $('bfill').setAttribute('width',(32*p/100).toFixed(1));
   const s=+speed.value;
   const h=WH*batPct/100/(batWatts(s)*corr);
-  $('bleft').textContent=(s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`)+(batTemp!=null?` · pack ${toF(batTemp)}°F`:'');
+  $('bleft').textContent=(s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`)+(batTemp!=null?` · pack ${toF(batTemp)}°F`:(statusSeen?' · temp sensor not connected':''));
 }
 // Learn real drain: compare battery drop over a steady-speed stretch with the model
 function learn(s){
@@ -249,8 +253,8 @@ async function send(v){
   busy=true;
   while(pending!==null){
     const x=pending;pending=null;
-    try{await chr.writeValueWithoutResponse(new Uint8Array([x]))}
-    catch(e){try{await chr.writeValue(new Uint8Array([x]))}catch(e2){say('Could not send speed: '+e2.message,true);break}}
+    try{await gatt(()=>retry(()=>chr.writeValue(new Uint8Array([x]))));if(msg.textContent.startsWith('Could not send speed'))say('')}
+    catch(e){if(pending===null)say('Could not send speed: '+e.message,true)}
   }
   busy=false;
 }
@@ -262,7 +266,7 @@ $('sleepRow').innerHTML=SLEEPS.map(([n,m])=>`<button type="button" data-m="${m}"
 const sleepBtns=[...document.querySelectorAll('#sleepRow button')];
 let fireLeft=0,sleepLeft=0,otaArmed=false;
 function mmss(sec){const m=Math.floor(sec/60),s=sec%60;return m>=60?`${Math.floor(m/60)} hr ${m%60} min`:`${m}:${String(s).padStart(2,'0')}`}
-async function sendCmd(c){if(!cmdChr)return;try{await cmdChr.writeValue(new TextEncoder().encode(c));setTimeout(readStatus,300)}catch(e){say('Could not send: '+e.message,true)}}
+async function sendCmd(c){if(!cmdChr)return;try{await gatt(()=>retry(()=>cmdChr.writeValue(new TextEncoder().encode(c))));setTimeout(readStatus,300)}catch(e){say('Could not send: '+e.message,true)}}
 function extrasEnabled(on){
   const ok=on&&!!cmdChr;
   $('fireBtn').disabled=!ok;sleepBtns.forEach(b=>b.disabled=!ok);$('otaBtn').disabled=!ok;
@@ -270,7 +274,7 @@ function extrasEnabled(on){
 }
 function onStatus(st){
   if(st.mv!==undefined)onBattery(st.mv);
-  batTemp=(st.t===null||st.t===undefined)?null:st.t;
+  batTemp=(st.t===null||st.t===undefined)?null:st.t;statusSeen=true;
   if(st.fv>0){fanV=Math.max(5,Math.min(8,Math.round(st.fv/1000)));$('fanv').value=String(fanV);$('fanv').disabled=true}else $('fanv').disabled=false;
   const w=$('warn');
   const why=st.why||'';
@@ -290,7 +294,7 @@ function onStatus(st){
 }
 async function readStatus(){
   if(!staChr||!dev?.gatt.connected)return;
-  try{const v=await staChr.readValue();onStatus(JSON.parse(new TextDecoder().decode(v)))}catch(e){}
+  try{const v=await gatt(()=>staChr.readValue());onStatus(JSON.parse(new TextDecoder().decode(v)))}catch(e){}
 }
 $('fireBtn').addEventListener('click',()=>sendCmd(fireLeft>0?'fire:0':'fire:10'));
 $('sleepRow').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sendCmd('sleep:'+b.dataset.m)});
