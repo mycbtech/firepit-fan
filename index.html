@@ -175,6 +175,7 @@ let fanV=store.get('fanV',5), corr=store.get('drainCorr',1), mvHist=[], batPct=n
 $('fanv').value=String(fanV);
 $('fanv').addEventListener('change',()=>{fanV=+$('fanv').value;store.set('fanV',fanV);seg=null;drawBat()});
 
+const toF=c=>Math.round(c*9/5+32);
 function voltToPct(v){
   if(v>=CURVE[0][0])return 100;
   for(let i=1;i<CURVE.length;i++){const [v1,p1]=CURVE[i-1],[v2,p2]=CURVE[i];if(v>=v2)return p2+(p1-p2)*(v-v2)/(v1-v2)}
@@ -195,7 +196,7 @@ function drawBat(){
   $('bfill').setAttribute('width',(32*p/100).toFixed(1));
   const s=+speed.value;
   const h=WH*batPct/100/(batWatts(s)*corr);
-  $('bleft').textContent=(s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`)+(batTemp!=null?` · pack ${Math.round(batTemp)}°C / ${Math.round(batTemp*9/5+32)}°F`:'');
+  $('bleft').textContent=(s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`)+(batTemp!=null?` · pack ${toF(batTemp)}°F`:'');
 }
 // Learn real drain: compare battery drop over a steady-speed stretch with the model
 function learn(s){
@@ -273,8 +274,8 @@ function onStatus(st){
   if(st.fv>0){fanV=Math.max(5,Math.min(8,Math.round(st.fv/1000)));$('fanv').value=String(fanV);$('fanv').disabled=true}else $('fanv').disabled=false;
   const w=$('warn');
   const why=st.why||'';
-  if(why==='hot'){w.textContent=`Battery is hot (${Math.round(batTemp)}\u00b0C). Fan limited to Low. Move the power pack away from the heat or let it cool.`;w.className='warn show'}
-  else if(why==='warm'){w.textContent=`Battery is getting warm (${Math.round(batTemp)}\u00b0C). Keep the power pack away from the heat.`;w.className='warn show'}
+  if(why==='hot'){w.textContent=`Battery is hot (${toF(batTemp)}\u00b0F). Fan limited to Low. Move the power pack away from the heat or let it cool.`;w.className='warn show'}
+  else if(why==='warm'){w.textContent=`Battery is getting warm (${toF(batTemp)}\u00b0F). Keep the power pack away from the heat.`;w.className='warn show'}
   else if(why==='lowbat'){w.textContent=`Battery low. Fan limited to ${st.cap}% so it lasts longer. Charge it soon.`;w.className='warn show'}
   else w.className='warn';
   fireLeft=st.fr||0;sleepLeft=st.sl||0;
