@@ -99,6 +99,41 @@ button:disabled,input:disabled{opacity:.45;cursor:not-allowed}
   </section>
 
 <style>
+.warn{display:none;margin-top:16px;padding:14px 16px;border-radius:14px;background:#d93a2b;color:#fff;font-weight:600}
+.warn.show{display:block}
+.card{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px;display:grid;gap:10px}
+.card h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:24px;margin:0;line-height:1.1}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.card button{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:15px}
+.card button.sel{background:var(--ember);border-color:var(--ember);color:#fff}
+.card button.big{background:var(--ember);border-color:var(--ember);color:#fff;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font-family:"Barlow Condensed",system-ui,sans-serif;font-size:28px;line-height:1.1}
+.stats span{color:var(--mute);font-size:13px}
+</style>
+  <div class="warn" id="warn" role="alert"></div>
+  <section class="card">
+    <h2>Fire starter</h2>
+    <p id="fireTxt">Turbo for 10 minutes to get the fire going, then it drops to Medium on its own.</p>
+    <button class="big" id="fireBtn" disabled>Start fire mode</button>
+  </section>
+  <section class="card">
+    <h2>Sleep timer</h2>
+    <p id="sleepTxt">Turn the fan off automatically.</p>
+    <div class="row" id="sleepRow"></div>
+  </section>
+  <section class="card">
+    <h2>Fan stats</h2>
+    <div class="stats"><div><b id="stRun">--</b><span>run hours</span></div><div><b id="stCyc">--</b><span>charge cycles</span></div><div><b id="stVer">--</b><span>firmware</span></div></div>
+  </section>
+  <section class="card">
+    <h2>Firmware update</h2>
+    <p id="otaTxt">Only when Claude sends you a new fan code file (.bin).</p>
+    <button id="otaBtn" disabled>Start update mode</button>
+  </section>
+
+<style>
 details{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;color:var(--mute);font-size:15px}
 summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
 details li{margin:6px 0}
@@ -111,7 +146,9 @@ details li{margin:6px 0}
       <li>If the fan's power board went to sleep, wake it with its button, then reconnect.</li>
       <li>The fan keeps its last speed if the phone disconnects or goes out of range.</li>
       <li>Battery % reads a little low while the fan runs hard; it settles when you slow it down. Time left gets more accurate the more you use it.</li>
-      <li>Set "Fan supply voltage" to whatever the boost converter is set to (5 V if you have none).</li>
+      <li>Set "Fan supply voltage" to whatever the boost converter is set to (5 V if you have none). With fan voltage sensing wired, it sets itself.</li>
+      <li>The button on the fan cycles Off, Low, Med, High. Hold it 1.5 seconds to turn the fan off.</li>
+      <li>Fire mode and the sleep timer run on the fan itself, so they keep working if your phone leaves.</li>
       <li>In Chrome's menu, choose "Install app" or "Add to Home screen". After the first visit it works with no internet.</li>
     </ul>
   </details>
@@ -122,10 +159,12 @@ details li{margin:6px 0}
 const SVC='7f1e0001-5c2a-4b8e-9d3f-2a6b8c4e1f00';
 const CHR='7f1e0002-5c2a-4b8e-9d3f-2a6b8c4e1f00';
 const BAT='7f1e0003-5c2a-4b8e-9d3f-2a6b8c4e1f00';
+const STA='7f1e0004-5c2a-4b8e-9d3f-2a6b8c4e1f00';
+const CMD='7f1e0005-5c2a-4b8e-9d3f-2a6b8c4e1f00';
 const PRESETS=[['Off',0],['Low',30],['Med',55],['High',80],['Turbo',100]];
 const $=id=>document.getElementById(id);
 const speed=$('speed'),pct=$('pct'),mode=$('mode'),msg=$('msg'),btn=$('connect'),fanG=document.querySelector('#fan g');
-let dev=null,chr=null,busy=false,pending=null;
+let dev=null,chr=null,busy=false,pending=null,staChr=null,cmdChr=null,poll=null,batTemp=null;
 
 
 // ---- Battery level and runtime estimate ----
@@ -156,7 +195,7 @@ function drawBat(){
   $('bfill').setAttribute('width',(32*p/100).toFixed(1));
   const s=+speed.value;
   const h=WH*batPct/100/(batWatts(s)*corr);
-  $('bleft').textContent=s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`;
+  $('bleft').textContent=(s>0?`About ${fmtH(h)} left at this speed`:`Fan off · about ${fmtH(WH*batPct/100/(batWatts(55)*corr))} at Medium`)+(batTemp!=null?` · pack ${Math.round(batTemp)}°C / ${Math.round(batTemp*9/5+32)}°F`:'');
 }
 // Learn real drain: compare battery drop over a steady-speed stretch with the model
 function learn(s){
@@ -198,6 +237,8 @@ function setConn(on){
   btn.textContent=on?'Disconnect':'Connect to fan';
   btn.classList.toggle('off',on);
   speed.disabled=!on;presetBtns.forEach(b=>b.disabled=!on);
+  if(typeof extrasEnabled==='function')extrasEnabled(on);
+  if(!on){clearInterval(poll)}
 }
 
 // Send at most one write at a time; keep only the newest value while busy
@@ -213,6 +254,52 @@ async function send(v){
   busy=false;
 }
 
+
+// ---- Extras: status, fire mode, sleep timer, stats, update ----
+const SLEEPS=[['Off',0],['30m',30],['1h',60],['2h',120],['4h',240]];
+$('sleepRow').innerHTML=SLEEPS.map(([n,m])=>`<button type="button" data-m="${m}" disabled>${n}</button>`).join('');
+const sleepBtns=[...document.querySelectorAll('#sleepRow button')];
+let fireLeft=0,sleepLeft=0,otaArmed=false;
+function mmss(sec){const m=Math.floor(sec/60),s=sec%60;return m>=60?`${Math.floor(m/60)} hr ${m%60} min`:`${m}:${String(s).padStart(2,'0')}`}
+async function sendCmd(c){if(!cmdChr)return;try{await cmdChr.writeValue(new TextEncoder().encode(c));setTimeout(readStatus,300)}catch(e){say('Could not send: '+e.message,true)}}
+function extrasEnabled(on){
+  const ok=on&&!!cmdChr;
+  $('fireBtn').disabled=!ok;sleepBtns.forEach(b=>b.disabled=!ok);$('otaBtn').disabled=!ok;
+  if(on&&!cmdChr){$('fireTxt').textContent='Needs the new fan code (v3) installed.';}
+}
+function onStatus(st){
+  if(st.mv!==undefined)onBattery(st.mv);
+  batTemp=(st.t===null||st.t===undefined)?null:st.t;
+  if(st.fv>0){fanV=Math.max(5,Math.min(8,Math.round(st.fv/1000)));$('fanv').value=String(fanV);$('fanv').disabled=true}else $('fanv').disabled=false;
+  const w=$('warn');
+  const why=st.why||'';
+  if(why==='hot'){w.textContent=`Battery is hot (${Math.round(batTemp)}\u00b0C). Fan limited to Low. Move the power pack away from the heat or let it cool.`;w.className='warn show'}
+  else if(why==='warm'){w.textContent=`Battery is getting warm (${Math.round(batTemp)}\u00b0C). Keep the power pack away from the heat.`;w.className='warn show'}
+  else if(why==='lowbat'){w.textContent=`Battery low. Fan limited to ${st.cap}% so it lasts longer. Charge it soon.`;w.className='warn show'}
+  else w.className='warn';
+  fireLeft=st.fr||0;sleepLeft=st.sl||0;
+  $('fireBtn').textContent=fireLeft>0?'Cancel fire mode':'Start fire mode';
+  $('fireTxt').textContent=fireLeft>0?`Turbo for ${mmss(fireLeft)} more, then Medium.`:'Turbo for 10 minutes to get the fire going, then it drops to Medium on its own.';
+  $('sleepTxt').textContent=sleepLeft>0?`Fan turns off in ${mmss(sleepLeft)}.`:'Turn the fan off automatically.';
+  sleepBtns.forEach(b=>b.classList.toggle('sel',(+b.dataset.m===0&&!sleepLeft)));
+  if(st.rh!==undefined)$('stRun').textContent=st.rh;
+  if(st.cy!==undefined)$('stCyc').textContent=st.cy;
+  if(st.v)$('stVer').textContent='v'+st.v;
+  drawBat();
+}
+async function readStatus(){
+  if(!staChr||!dev?.gatt.connected)return;
+  try{const v=await staChr.readValue();onStatus(JSON.parse(new TextDecoder().decode(v)))}catch(e){}
+}
+$('fireBtn').addEventListener('click',()=>sendCmd(fireLeft>0?'fire:0':'fire:10'));
+$('sleepRow').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sendCmd('sleep:'+b.dataset.m)});
+$('otaBtn').addEventListener('click',()=>{
+  if(!otaArmed){otaArmed=true;$('otaBtn').textContent='Tap again to confirm';$('otaTxt').textContent='The fan stops and starts a Wi-Fi hotspot for the update.';setTimeout(()=>{if(otaArmed){otaArmed=false;$('otaBtn').textContent='Start update mode';$('otaTxt').textContent='Only when Claude sends you a new fan code file (.bin).'}},6000);return}
+  otaArmed=false;sendCmd('ota');
+  $('otaTxt').textContent='Update mode on. On your phone, join Wi-Fi "FirePit-Update" (password firepit123), open http://192.168.4.1 in Chrome, choose the .bin file and tap Upload.';
+  $('otaBtn').textContent='Update mode started';
+});
+
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // One connection attempt to an already-chosen device
 async function attach(){
@@ -225,13 +312,15 @@ async function attach(){
   if(!chr)throw new Error('Fan speed control not found');
   const cur=await chr.readValue();show(cur.getUint8(0));
   try{await chr.startNotifications();chr.addEventListener('characteristicvaluechanged',e=>show(e.target.value.getUint8(0)))}catch(e){}
-  const b=find(BAT);
-  if(b){
+  staChr=find(STA)||null;cmdChr=find(CMD)||null;
+  const b=staChr?null:find(BAT);
+  if(staChr){await readStatus();clearInterval(poll);poll=setInterval(readStatus,3000);}
+  else if(b){
     try{
       const bv=await b.readValue();onBattery(bv.getUint16(0,true));
       await b.startNotifications();b.addEventListener('characteristicvaluechanged',e=>onBattery(e.target.value.getUint16(0,true)));
     }catch(e){$('bleft').textContent='Battery reading unavailable'}
-  }else $('bleft').textContent='This fan firmware has no battery reading yet';
+  }else if(!staChr) $('bleft').textContent='This fan firmware has no battery reading yet';
 }
 async function connect(){
   if(!navigator.bluetooth){say('This browser has no Web Bluetooth. Open this page in Chrome on Android.',true);return}
